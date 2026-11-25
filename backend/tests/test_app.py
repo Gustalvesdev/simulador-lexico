@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch
 
 from werkzeug.exceptions import InternalServerError
 
@@ -22,8 +23,9 @@ class ApiTestCase(unittest.TestCase):
         )
 
         self.assertEqual(response.status_code, 200)
+        result = response.get_json()
         self.assertEqual(
-            response.get_json(),
+            {key: result[key] for key in ("sucesso", "tokens", "erros")},
             {
                 "sucesso": True,
                 "tokens": [
@@ -34,12 +36,18 @@ class ApiTestCase(unittest.TestCase):
                 "erros": [],
             },
         )
+        self.assertEqual(result["lexico"], {key: result[key] for key in ("sucesso", "tokens", "erros")})
+        self.assertTrue(result["sintatico"]["sucesso"])
+        self.assertEqual(result["sintatico"]["ast"]["tipo"], "PROGRAMA")
+        self.assertEqual(result["sintatico"]["erros"], [])
 
     def test_lexical_error_returns_partial_tokens_and_errors(self):
-        response = self.client.post(
-            "/api/analisar",
-            json={"codigo": "valor = 1 @ outro"},
-        )
+        with patch("backend.app.parse") as parser:
+            response = self.client.post(
+                "/api/analisar",
+                json={"codigo": "valor = 1 @ outro"},
+            )
+            parser.assert_not_called()
 
         self.assertEqual(response.status_code, 200)
         result = response.get_json()
@@ -58,6 +66,41 @@ class ApiTestCase(unittest.TestCase):
                 "mensagem": "Caractere não reconhecido: '@'.",
             }],
         )
+        self.assertEqual(result["sintatico"], {"sucesso": None, "ast": None, "erros": []})
+
+    def test_syntax_error_keeps_lexical_success_and_tokens(self):
+        response = self.client.post("/api/analisar", json={"codigo": "if x > 0\n    print(x)"})
+
+        self.assertEqual(response.status_code, 200)
+        result = response.get_json()
+        self.assertTrue(result["sucesso"])
+        self.assertEqual(result["tokens"], result["lexico"]["tokens"])
+        self.assertFalse(result["sintatico"]["sucesso"])
+        self.assertIsNone(result["sintatico"]["ast"])
+        error = result["sintatico"]["erros"][0]
+        self.assertEqual((error["linha"], error["coluna"]), (1, 9))
+        self.assertIn(":", error["esperado"])
+
+    def test_code_limit_counts_unicode_characters(self):
+        for code, expected_status in (("#" + "😀" * 9999, 200), ("#" + "😀" * 10000, 400)):
+            with self.subTest(length=len(code)):
+                response = self.client.post("/api/analisar", json={"codigo": code})
+                self.assertEqual(response.status_code, expected_status)
+                if expected_status == 400:
+                    self.assertIn("10000", response.get_json()["mensagem"])
+
+    def test_comment_only_code_produces_empty_program(self):
+        response = self.client.post("/api/analisar", json={"codigo": "# comentário"})
+        result = response.get_json()
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(result["sintatico"]["sucesso"])
+        self.assertEqual(result["sintatico"]["ast"]["filhos"], [])
+
+    def test_many_shallow_statements_do_not_exceed_depth_limit(self):
+        response = self.client.post("/api/analisar", json={"codigo": "x=1\n" * 2500})
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.get_json()["sintatico"]["sucesso"])
+        self.assertEqual(len(response.get_json()["sintatico"]["ast"]["filhos"]), 2500)
 
     def test_empty_code_is_rejected(self):
         for codigo in ("", " \t\n"):

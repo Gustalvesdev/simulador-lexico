@@ -41,6 +41,11 @@
         th { color: #34425c; font-size: 0.85rem; }
         td { font-family: Consolas, "Courier New", monospace; font-size: 0.9rem; }
         .errors-list { margin: 0; padding-left: 22px; color: #a12a2a; line-height: 1.6; }
+        .ast-tree, .ast-tree ul { margin: 0; padding-left: 22px; list-style: none; }
+        .ast-tree > li { margin-left: -22px; }
+        .ast-tree li { margin-top: 6px; overflow-wrap: anywhere; }
+        .ast-tree summary { cursor: pointer; }
+        .ast-tree summary:focus-visible { outline: 3px solid #a9c4ff; outline-offset: 2px; }
         @media (max-width: 600px) {
             body { padding: 24px 14px; }
             .panel { padding: 18px; }
@@ -55,7 +60,7 @@
         <header>
             <p class="eyebrow">Ferramenta educacional</p>
             <h1>Simulador Léxico — Python</h1>
-            <p>Escreva ou escolha um programa do subconjunto definido e observe como o scanner reconhece seus tokens. Um token é uma unidade classificada; o lexema é o texto encontrado no código.</p>
+            <p>Observe como o scanner reconhece tokens e como o parser organiza o código em uma árvore sintática abstrata (AST).</p>
         </header>
 
         <section class="panel" aria-labelledby="editor-titulo">
@@ -76,7 +81,7 @@
 
                 <label for="codigo">Edite o código antes de enviar</label>
                 <textarea id="codigo" name="codigo" spellcheck="false" placeholder="Digite ou cole seu código Python aqui..." aria-describedby="ajuda"></textarea>
-                <p class="hint" id="ajuda">Suporte atual: palavras-chave if/else/while/def, print, identificadores ASCII, inteiros, strings com aspas duplas, operadores, delimitadores e comentários #. A análise sintática ainda não é feita.</p>
+                <p class="hint" id="ajuda">Subconjunto Python: atribuições, expressões, chamadas, if/else, while e def. Use espaços para indentar blocos. Limite: 10.000 caracteres. O código não é executado nem validado semanticamente.</p>
             </form>
 
             <section class="results" aria-labelledby="resultado-titulo">
@@ -102,6 +107,15 @@
                 <section id="errors-section" class="analysis-section" aria-labelledby="errors-titulo" hidden>
                     <h3 id="errors-titulo">Erros léxicos</h3>
                     <ul id="errors-list" class="errors-list"></ul>
+                </section>
+                <section id="syntax-errors-section" class="analysis-section" aria-labelledby="syntax-errors-titulo" hidden>
+                    <h3 id="syntax-errors-titulo">Erros sintáticos</h3>
+                    <ul id="syntax-errors-list" class="errors-list"></ul>
+                </section>
+                <section id="ast-section" class="analysis-section" aria-labelledby="ast-titulo" hidden>
+                    <h3 id="ast-titulo">Árvore sintática abstrata (AST)</h3>
+                    <p class="hint">A AST organiza os comandos e suas expressões; abra ou feche os nós para explorar sua estrutura.</p>
+                    <ul id="ast-tree" class="ast-tree"></ul>
                 </section>
             </section>
         </section>

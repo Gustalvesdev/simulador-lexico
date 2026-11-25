@@ -3,9 +3,12 @@ from flask_cors import CORS
 from werkzeug.exceptions import InternalServerError
 
 from backend.lexer import tokenize
+from backend.parser import parse
 
 app = Flask(__name__)
 CORS(app) # Permite que o frontend se comunique com o backend
+
+MAX_CODE_LENGTH = 10000
 
 
 @app.route('/api/hello', methods=['GET'])
@@ -27,12 +30,25 @@ def analisar():
         return jsonify({"mensagem": "O campo 'codigo' é obrigatório e deve ser texto."}), 400
     if not codigo.strip():
         return jsonify({"mensagem": "Informe um código-fonte antes de solicitar o processamento."}), 400
+    if len(codigo) > MAX_CODE_LENGTH:
+        return jsonify({"mensagem": f"O código-fonte deve ter no máximo {MAX_CODE_LENGTH} caracteres."}), 400
 
     tokens, erros = tokenize(codigo)
+    if erros:
+        sintatico = {"sucesso": None, "ast": None, "erros": []}
+    else:
+        ast, erros_sintaticos = parse(codigo, tokens)
+        sintatico = {
+            "sucesso": not erros_sintaticos,
+            "ast": ast,
+            "erros": erros_sintaticos,
+        }
     return jsonify({
         "sucesso": not erros,
         "tokens": tokens,
         "erros": erros,
+        "lexico": {"sucesso": not erros, "tokens": tokens, "erros": erros},
+        "sintatico": sintatico,
     })
 
 

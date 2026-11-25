@@ -1,3 +1,17 @@
+from typing import TypedDict
+
+
+class Token(TypedDict):
+    tipo: str
+    lexema: str
+    linha: int
+    coluna: int
+
+
+class LexicalError(Token):
+    mensagem: str
+
+
 OPERATORS = {
     "=": "OPERADOR_ATRIBUICAO",
     "+": "OPERADOR_ARITMETICO",
@@ -29,9 +43,9 @@ def _is_identifier_part(character: str) -> bool:
     return _is_identifier_start(character) or "0" <= character <= "9"
 
 
-def tokenize(source: str) -> tuple[list[dict[str, object]], list[dict[str, object]]]:
-    tokens: list[dict[str, object]] = []
-    errors: list[dict[str, object]] = []
+def tokenize(source: str) -> tuple[list[Token], list[LexicalError]]:
+    tokens: list[Token] = []
+    errors: list[LexicalError] = []
     source = source.replace("\r\n", "\n").replace("\r", "\n")
     index = 0
     line = 1
@@ -181,3 +195,57 @@ def tokenize(source: str) -> tuple[list[dict[str, object]], list[dict[str, objec
         )
 
     return tokens, errors
+
+
+def structural_tokens(
+    source: str, tokens: list[Token]
+) -> list[Token]:
+    """Acrescenta marcadores de linha e indentação aos tokens já reconhecidos."""
+    lines = source.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    result: list[Token] = []
+    indents = [0]
+    depth = 0
+
+    def marker(kind: str, line: int, column: int) -> Token:
+        return {"tipo": kind, "lexema": "", "linha": line, "coluna": column}
+
+    index = 0
+    while index < len(tokens):
+        first = tokens[index]
+        line = first["linha"]
+        column = first["coluna"]
+        if depth == 0:
+            prefix = lines[line - 1][:column - 1]
+            if any(character != " " for character in prefix):
+                result.append(marker("INDENTACAO_INVALIDA", line, 1))
+            else:
+                indentation = len(prefix)
+                if indentation > indents[-1]:
+                    indents.append(indentation)
+                    result.append(marker("INDENT", line, column))
+                elif indentation < indents[-1]:
+                    while len(indents) > 1 and indentation < indents[-1]:
+                        indents.pop()
+                        result.append(marker("DEDENT", line, column))
+                    if indentation != indents[-1]:
+                        result.append(marker("INDENTACAO_INVALIDA", line, column))
+
+        while index < len(tokens) and tokens[index]["linha"] == line:
+            token = tokens[index]
+            result.append(token)
+            if token["lexema"] == "(":
+                depth += 1
+            elif token["lexema"] == ")":
+                depth = max(0, depth - 1)
+            index += 1
+        if depth == 0:
+            result.append(marker("NEWLINE", line, len(lines[line - 1]) + 1))
+
+    eof_line = len(lines)
+    eof_column = len(lines[-1]) + 1
+    if depth == 0:
+        while len(indents) > 1:
+            indents.pop()
+            result.append(marker("DEDENT", eof_line, eof_column))
+    result.append(marker("EOF", eof_line, eof_column))
+    return result
