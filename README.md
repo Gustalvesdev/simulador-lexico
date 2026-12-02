@@ -1,11 +1,11 @@
-# Simulador Léxico e Sintático — Python
+# Simulador Léxico e Sintático — Python e C
 
 Aplicação educacional que apresenta as primeiras fases de um compilador para um
-subconjunto de Python. O scanner identifica tokens; o parser verifica sua
+subconjuntos de Python e C. O scanner identifica tokens; o parser verifica sua
 organização e constrói uma árvore sintática abstrata (AST). A aplicação **não
 executa o código nem realiza análise semântica**.
 
-## Subconjunto
+## Subconjunto Python
 
 - Identificadores ASCII, inteiros e strings com aspas duplas (escapes `\"` e
   `\\`); comentários de linha `#` são ignorados.
@@ -29,6 +29,33 @@ continua contando um tab como uma coluna em suas posições.
 
 A [gramática formal](docs/gramatica.md) detalha terminais, não terminais,
 precedência, associatividade, exemplos e limites.
+
+## Subconjunto C
+
+Há um analisador separado para um recorte de C: declarações `int`, funções,
+expressões, atribuições, `if/else`, `while`, `for`, incremento `++`, `return`,
+blocos e comentários. Não são suportados `#include`, ponteiros, floats,
+tipos além de `int` ou C++ completo. O código C é analisado pelo backend
+Python, não compilado nem executado. Consulte a [gramática C](docs/gramatica-c.md).
+
+## Recursos didáticos
+
+- **Rastreabilidade:** clique no lexema de um token ou em **Selecionar trecho**
+  num nó para selecionar a parte correspondente no editor. O diagrama também
+  permite selecionar nós. Os elementos com trechos sobrepostos são destacados.
+- **AST:** escolha lista ou diagrama. O diagrama aceita até 200 nós; acima
+  desse limite, a lista continua disponível integralmente.
+- **Rastro:** percorra os eventos reais de entrada/saída de regras, consumo de
+  tokens e falhas. O rastro não é uma árvore de derivação completa; acima de
+  1.000 eventos a interface informa o truncamento.
+- **Caça ao Bug:** selecione um desafio, corrija e analise. Cada desafio
+  verifica critérios explícitos, além da ausência de erros. Não há cadastro
+  nem persistência do progresso.
+- **TAC:** mostra código de três endereços para programas constituídos apenas
+  de atribuições ou declarações inicializadas com identificadores, inteiros e
+  operações aritméticas; os tipos das declarações não aparecem no TAC.
+  Construções fora desse recorte são informadas como não suportadas, sem
+  apresentar saída parcial; TAC não executa o programa.
 
 ## Como funciona
 
@@ -56,7 +83,8 @@ docker compose up --build -d --wait
 
 Abra <http://localhost:8080>, selecione um exemplo ou digite código e clique em
 **Solicitar processamento**. Confira a tabela de tokens e expanda ou recolha
-os nós da AST. Edite o código e solicite nova análise; o resultado anterior é
+os nós da AST. Selecione Python ou C; trocar a linguagem preserva o texto e
+descarta os resultados anteriores. Edite o código e solicite nova análise; o resultado anterior é
 limpo. Erros léxicos e sintáticos aparecem separadamente.
 
 Exemplo válido:
@@ -79,6 +107,14 @@ docker compose down
 
 `POST /api/analisar` recebe `{"codigo": "valor = 10"}`. Com entrada válida,
 retorna HTTP 200 e os campos:
+
+Opcionalmente, envie `"linguagem": "python"` ou `"linguagem": "c"`.
+O padrão, para clientes anteriores, é Python. Envie `"rastro": true` para
+receber `rastro.eventos` e `rastro.truncado`; se houver erro léxico, o rastro
+é `null`. Após análise sintática válida, `tac` informa `sucesso`, `instrucoes`
+e `mensagem`. Uma linguagem desconhecida ou um valor não booleano de `rastro`
+recebe HTTP 400. O corpo HTTP possui limite de 150.000 bytes; código tem limite
+de 10.000 caracteres.
 
 ```json
 {
@@ -146,7 +182,8 @@ original; `operador` para operações e comparações.
 Tipos: `PROGRAMA`, `ATRIBUICAO`, `EXPRESSAO`, `CONDICIONAL`, `REPETICAO`,
 `FUNCAO`, `PARAMETRO`, `BLOCO`, `CHAMADA`, `IDENTIFICADOR`,
 `LITERAL_INTEIRO`, `LITERAL_STRING`, `OPERACAO_UNARIA`, `OPERACAO_BINARIA` e
-`COMPARACAO`. A ordem dos filhos é a ordem da construção: em atribuições, o
+`COMPARACAO`, além de `DECLARACAO`, `RETORNO`, `PARA`, `PARTE_FOR` e
+`INCREMENTO` para C. A ordem dos filhos é a ordem da construção: em atribuições, o
 valor; em operações, os operandos; em chamadas, o alvo seguido dos argumentos;
 em condicionais, condição, bloco e bloco `else` opcional; em laços, condição
 e bloco; em funções, parâmetros seguidos do bloco.
@@ -179,4 +216,29 @@ cd ..
 Os resultados e limitações da validação são registrados em
 [testes da etapa 4](docs/testes-etapa-4.md). O registro anterior permanece em
 [testes da etapa 3](docs/testes-etapa-3.md). Os métodos e o fluxograma ficam em
-[métodos da etapa 4](docs/metodos-etapa-4.md).
+[métodos da etapa 4](docs/metodos-etapa-4.md). Os testes dos recursos adicionais
+estão em [testes dos diferenciais](docs/testes-diferenciais.md).
+
+## Compartilhar pela internet
+
+O projeto está preparado para [Render Free](https://render.com/docs/free):
+
+1. Faça você mesmo o commit e push do projeto ao GitHub.
+2. Crie uma conta no Render e conecte o repositório, concedendo somente o acesso
+   necessário. Não compartilhe senhas ou tokens.
+3. Crie um **Blueprint** a partir do repositório para usar `render.yaml`,
+   confirme que o serviço está no plano **Free** e revise eventuais custos antes
+   de autorizar. Como alternativa, crie Web Service Python com build
+   `pip install -r requirements-public.txt` e start
+   `gunicorn backend.app:app --bind 0.0.0.0:$PORT`.
+4. Aguarde o deploy e abra o endereço HTTPS fornecido. Teste Python e C,
+   tokens, AST e erros; só então compartilhe o link.
+
+O serviço gratuito pode dormir após 15 minutos sem acesso e demorar a acordar.
+Existem limites mensais e possíveis cobranças conforme as condições da conta;
+consulte a [documentação oficial](https://render.com/docs/free). O código
+enviado pelos colegas trafega até o servidor: não inclua segredos ou dados
+sensíveis. O serviço não executa o código submetido. O Flask serve frontend e
+API na mesma origem no deploy; Docker local mantém Nginx separado. Essa
+configuração é para demonstração e não inclui autenticação nem limitação de
+requisições por usuário; para uso público amplo, configure proteção no provedor.

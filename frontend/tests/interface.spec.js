@@ -8,7 +8,7 @@ test('exibe a interface e permite carregar, substituir e editar exemplos', async
     const editor = page.getByLabel('Edite o código antes de enviar');
     const seletor = page.getByLabel('Carregar exemplo');
 
-    await expect(page.getByRole('heading', { name: 'Simulador Léxico — Python' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Simulador Léxico — Python e C' })).toBeVisible();
     await expect(seletor.locator('option')).toHaveCount(4);
 
     await seletor.selectOption('variavel');
@@ -225,4 +225,95 @@ test('apresenta erro genérico para falha inesperada do servidor', async ({ page
 
     await expect(page.locator('#resultado')).toHaveText('Ocorreu um erro inesperado no servidor.');
     await expect(page.locator('#resultado')).not.toContainText('Traceback');
+});
+
+test('mantém texto ao trocar linguagem e analisa o exemplo de C', async ({ page }) => {
+    const editor = page.getByLabel('Edite o código antes de enviar');
+    await editor.fill('texto preservado');
+    await page.getByLabel('Linguagem').selectOption('c');
+    await expect(editor).toHaveValue('texto preservado');
+    await page.getByLabel('Carregar exemplo').selectOption('condicional');
+    await page.getByRole('button', { name: 'Solicitar processamento' }).click();
+    await expect(page.locator('#tokens-body')).toContainText('++');
+    await expect(page.locator('#ast-tree')).toContainText('PARA');
+    await expect(page.locator('#resultado')).toContainText('Análise sintática concluída com sucesso');
+});
+
+test('seleciona trecho correto de token e nó após emoji', async ({ page }) => {
+    const editor = page.getByLabel('Edite o código antes de enviar');
+    await editor.fill('texto = "😀"\nx = 2 + 3');
+    await page.getByRole('button', { name: 'Solicitar processamento' }).click();
+    await page.locator('#tokens-body').getByRole('button', { name: 'x', exact: true }).click();
+    expect(await editor.evaluate((e) => e.value.slice(e.selectionStart, e.selectionEnd))).toBe('x');
+    const assignment = page.locator('#ast-tree details').filter({
+        has: page.locator('summary', { hasText: 'ATRIBUICAO — nome: x' }),
+    }).last();
+    await assignment.getByRole('button', { name: 'Selecionar trecho' }).first().click();
+    expect(await editor.evaluate((e) => e.value.slice(e.selectionStart, e.selectionEnd))).toBe('x = 2 + 3');
+});
+
+test('seleciona token depois de emoji na mesma linha e trecho multilinha', async ({ page }) => {
+    const editor = page.getByLabel('Edite o código antes de enviar');
+    await page.getByLabel('Linguagem').selectOption('c');
+    await editor.fill('int main() {\n  f("😀", 42);\n  return 0;\n}');
+    await page.getByRole('button', { name: 'Solicitar processamento' }).click();
+    await page.locator('#tokens-body').getByRole('button', { name: '42', exact: true }).click();
+    expect(await editor.evaluate((e) => e.value.slice(e.selectionStart, e.selectionEnd))).toBe('42');
+    const functionNode = page.locator('#ast-tree details').filter({
+        has: page.locator('summary', { hasText: 'FUNCAO — nome: main' }),
+    }).last();
+    await functionNode.getByRole('button', { name: 'Selecionar trecho' }).first().click();
+    expect(await editor.evaluate((e) => e.value.slice(e.selectionStart, e.selectionEnd)))
+        .toBe('int main() {\n  f("😀", 42);\n  return 0;\n}');
+});
+
+test('diagrama permite selecionar nó e mantém lista como alternativa', async ({ page }) => {
+    const editor = page.getByLabel('Edite o código antes de enviar');
+    await editor.fill('x = 2 + 3');
+    await page.getByRole('button', { name: 'Solicitar processamento' }).click();
+    await page.getByRole('button', { name: 'Diagrama' }).click();
+    await expect(page.locator('#ast-diagram g')).toHaveCount(5);
+    await page.locator('#ast-diagram g[aria-label^="ATRIBUICAO"]').click();
+    expect(await editor.evaluate((e) => e.value.slice(e.selectionStart, e.selectionEnd))).toBe('x = 2 + 3');
+    await page.getByRole('button', { name: 'Lista', exact: true }).click();
+    await expect(page.locator('#ast-tree')).toBeVisible();
+});
+
+test('rastro navega e TAC respeita precedência', async ({ page }) => {
+    await page.getByLabel('Edite o código antes de enviar').fill('x = 2 + 3 * 4');
+    await page.getByRole('button', { name: 'Solicitar processamento' }).click();
+    await expect(page.locator('#trace-posicao')).toContainText('1 de');
+    await page.getByRole('button', { name: 'Próximo' }).click();
+    await expect(page.locator('#trace-posicao')).toContainText('2 de');
+    await expect(page.locator('#tac-output')).toHaveText('_t0 = 3 * 4\n_t1 = 2 + _t0\nx = _t1');
+});
+
+test('desafio rejeita programa válido incorreto e aceita solução', async ({ page }) => {
+    const editor = page.getByLabel('Edite o código antes de enviar');
+    await page.getByLabel('Escolha um desafio').selectOption('0');
+    await editor.fill('resultado = 2 + 4');
+    await page.getByRole('button', { name: 'Solicitar processamento' }).click();
+    await expect(page.locator('#desafio-resultado')).toContainText('ainda não foram atendidos');
+    await editor.fill('resultado = 2 + 3');
+    await page.getByRole('button', { name: 'Solicitar processamento' }).click();
+    await expect(page.locator('#desafio-resultado')).toContainText('Desafio concluído');
+});
+
+test('desafio em C valida incremento e informa erros', async ({ page }) => {
+    await page.getByLabel('Linguagem').selectOption('c');
+    await page.getByLabel('Escolha um desafio').selectOption('1');
+    await page.getByRole('button', { name: 'Solicitar processamento' }).click();
+    await expect(page.locator('#desafio-resultado')).toContainText('Ainda há erro');
+    await page.getByLabel('Edite o código antes de enviar').fill('int main() {\n    int x = 0;\n    x++;\n    return 0;\n}');
+    await page.getByRole('button', { name: 'Solicitar processamento' }).click();
+    await expect(page.locator('#desafio-resultado')).toContainText('Desafio concluído');
+});
+
+test('diagrama grande informa limite sem apagar a lista', async ({ page }) => {
+    await page.getByLabel('Edite o código antes de enviar').fill('x=1\n'.repeat(101));
+    await page.getByRole('button', { name: 'Solicitar processamento' }).click();
+    await page.getByRole('button', { name: 'Diagrama' }).click();
+    await expect(page.locator('#diagrama-aviso')).toContainText('até 200 nós');
+    await page.getByRole('button', { name: 'Lista', exact: true }).click();
+    await expect(page.locator('#ast-tree > li > details > ul > li')).toHaveCount(101);
 });

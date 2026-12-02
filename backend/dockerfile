@@ -13,6 +13,9 @@ COPY __init__.py ./backend/__init__.py
 COPY app.py ./backend/app.py
 COPY lexer.py ./backend/lexer.py
 COPY parser.py ./backend/parser.py
+COPY c_lexer.py ./backend/c_lexer.py
+COPY c_parser.py ./backend/c_parser.py
+COPY tac.py ./backend/tac.py
 
 # Expõe a porta que o Flask vai rodar
 EXPOSE 5000

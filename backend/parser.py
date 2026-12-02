@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
+from functools import wraps
 from typing import Iterator, TypedDict
 
 from backend.lexer import Token, structural_tokens
@@ -31,16 +32,48 @@ class ParseError(Exception):
         self.info = info
 
 
+def traced(method):
+    @wraps(method)
+    def wrapper(self, *args, **kwargs):
+        self.record("entrada", method.__name__)
+        try:
+            result = method(self, *args, **kwargs)
+        except ParseError:
+            self.record("falha", method.__name__)
+            raise
+        self.record("saida", method.__name__)
+        return result
+    return wrapper
+
+
 class Parser:
     MAX_DEPTH = 60
     MAX_AST_DEPTH = 80
 
-    def __init__(self, source: str, tokens: list[Token]):
+    def __init__(self, source: str, tokens: list[Token], trace: bool = False):
         self.tokens = structural_tokens(source, tokens)
+        self.initialize(trace)
+
+    def initialize(self, trace: bool) -> None:
         self.index = 0
         self.depth = 0
         self.last_real: Token | None = None
         self.node_depths: dict[int, int] = {}
+        self.trace_enabled = trace
+        self.events: list[dict[str, object]] = []
+        self.trace_truncated = False
+
+    def record(self, action: str, rule: str, token: Token | None = None) -> None:
+        if not self.trace_enabled:
+            return
+        if len(self.events) >= 1000:
+            self.trace_truncated = True
+            return
+        token = token or self.current
+        self.events.append({
+            "acao": action, "regra": rule, "tipo": token["tipo"],
+            "lexema": token["lexema"], "linha": token["linha"], "coluna": token["coluna"],
+        })
 
     @property
     def current(self) -> Token:
@@ -80,6 +113,7 @@ class Parser:
 
     def consume(self) -> Token:
         token = self.current
+        self.record("consumo", "", token)
         self.index += 1
         if token["tipo"] not in {"NEWLINE", "INDENT", "DEDENT", "EOF", "INDENTACAO_INVALIDA"}:
             self.last_real = token
@@ -119,6 +153,7 @@ class Parser:
         self.node_depths[id(result)] = node_depth
         return result
 
+    @traced
     def parse(self) -> Node:
         start = self.current
         statements = []
@@ -126,6 +161,7 @@ class Parser:
             statements.append(self.statement())
         return self.node("PROGRAMA", start, statements)
 
+    @traced
     def statement(self) -> Node:
         with self.guard():
             if self.current["lexema"] == "if":
@@ -168,6 +204,7 @@ class Parser:
         self.expect_type("DEDENT", "fim do bloco", "Era esperado o fim do bloco")
         return self.node("BLOCO", start, statements)
 
+    @traced
     def conditional(self) -> Node:
         start = self.consume()
         condition = self.expression()
@@ -179,12 +216,14 @@ class Parser:
             children.append(self.suite())
         return self.node("CONDICIONAL", start, children)
 
+    @traced
     def loop(self) -> Node:
         start = self.consume()
         condition = self.expression()
         self.expect(":", "Era esperado ':' após a condição do while")
         return self.node("REPETICAO", start, [condition, self.suite()])
 
+    @traced
     def function(self) -> Node:
         start = self.consume()
         name = self.expect_type("IDENTIFICADOR", "identificador", "Era esperado o nome da função")
@@ -204,6 +243,7 @@ class Parser:
         body = self.suite()
         return self.node("FUNCAO", start, parameters + [body], {"nome": name["lexema"]})
 
+    @traced
     def expression(self) -> Node:
         start = self.current
         left = self.sum()
@@ -213,6 +253,7 @@ class Parser:
             left = self.node("COMPARACAO", start, [left, right], {"operador": operator})
         return left
 
+    @traced
     def sum(self) -> Node:
         start = self.current
         left = self.product()
@@ -222,6 +263,7 @@ class Parser:
             left = self.node("OPERACAO_BINARIA", start, [left, right], {"operador": operator})
         return left
 
+    @traced
     def product(self) -> Node:
         start = self.current
         left = self.unary()
@@ -231,6 +273,7 @@ class Parser:
             left = self.node("OPERACAO_BINARIA", start, [left, right], {"operador": operator})
         return left
 
+    @traced
     def unary(self) -> Node:
         with self.guard():
             if self.current["lexema"] in {"+", "-"}:
@@ -239,6 +282,7 @@ class Parser:
                 return self.node("OPERACAO_UNARIA", start, [operand], {"operador": start["lexema"]})
             return self.primary()
 
+    @traced
     def primary(self) -> Node:
         start = self.current
         if start["tipo"] in {"IDENTIFICADOR", "FUNCAO_BUILTIN"}:
@@ -277,3 +321,12 @@ def parse(source: str, tokens: list[Token]) -> tuple[Node | None, list[SyntaxErr
         return Parser(source, tokens).parse(), []
     except ParseError as error:
         return None, [error.info]
+
+
+def parse_traced(source: str, tokens: list[Token]):
+    parser = Parser(source, tokens, trace=True)
+    try:
+        ast, errors = parser.parse(), []
+    except ParseError as error:
+        ast, errors = None, [error.info]
+    return ast, errors, {"eventos": parser.events, "truncado": parser.trace_truncated}

@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Simulador Léxico - Python</title>
+    <title>Simulador Léxico e Sintático</title>
     <style>
         :root { color-scheme: light; font-family: Arial, sans-serif; color: #172033; background: #f3f6fb; }
         * { box-sizing: border-box; }
@@ -46,6 +46,17 @@
         .ast-tree li { margin-top: 6px; overflow-wrap: anywhere; }
         .ast-tree summary { cursor: pointer; }
         .ast-tree summary:focus-visible { outline: 3px solid #a9c4ff; outline-offset: 2px; }
+        .source-link { min-height: 0; padding: 3px 6px; background: transparent; color: #19448f; text-decoration: underline; font-weight: normal; text-align: left; }
+        .source-link:hover { background: #e4ebf8; }
+        .selected-source { background: #fff1b0; }
+        .diagram-wrapper { overflow: auto; max-height: 600px; border: 1px solid #dce3ef; background: #fff; }
+        #ast-diagram g { cursor: pointer; }
+        #ast-diagram g:focus rect { stroke: #19448f; stroke-width: 3; }
+        #ast-diagram rect { fill: #e4ebf8; stroke: #3158a6; }
+        #ast-diagram .selected-source rect { fill: #fff1b0; }
+        .feature-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0; }
+        .feature-controls button { font-size: 0.9rem; }
+        pre { overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
         @media (max-width: 600px) {
             body { padding: 24px 14px; }
             .panel { padding: 18px; }
@@ -59,7 +70,7 @@
     <main>
         <header>
             <p class="eyebrow">Ferramenta educacional</p>
-            <h1>Simulador Léxico — Python</h1>
+            <h1>Simulador Léxico — Python e C</h1>
             <p>Observe como o scanner reconhece tokens e como o parser organiza o código em uma árvore sintática abstrata (AST).</p>
         </header>
 
@@ -67,6 +78,13 @@
             <h2 id="editor-titulo">Código-fonte</h2>
             <form id="formulario">
                 <div class="controls">
+                    <div class="example-control">
+                        <label for="linguagem">Linguagem</label>
+                        <select id="linguagem">
+                            <option value="python">Python</option>
+                            <option value="c">C (subconjunto)</option>
+                        </select>
+                    </div>
                     <div class="example-control">
                         <label for="exemplo">Carregar exemplo</label>
                         <select id="exemplo">
@@ -82,6 +100,13 @@
                 <label for="codigo">Edite o código antes de enviar</label>
                 <textarea id="codigo" name="codigo" spellcheck="false" placeholder="Digite ou cole seu código Python aqui..." aria-describedby="ajuda"></textarea>
                 <p class="hint" id="ajuda">Subconjunto Python: atribuições, expressões, chamadas, if/else, while e def. Use espaços para indentar blocos. Limite: 10.000 caracteres. O código não é executado nem validado semanticamente.</p>
+                <section aria-labelledby="desafio-titulo">
+                    <h3 id="desafio-titulo">Caça ao Bug</h3>
+                    <label for="desafio">Escolha um desafio</label>
+                    <select id="desafio"><option value="">Sem desafio</option></select>
+                    <p class="hint" id="desafio-descricao">Escolha um desafio para carregar o código e a tarefa.</p>
+                    <p id="desafio-resultado" role="status"></p>
+                </section>
             </form>
 
             <section class="results" aria-labelledby="resultado-titulo">
@@ -115,7 +140,31 @@
                 <section id="ast-section" class="analysis-section" aria-labelledby="ast-titulo" hidden>
                     <h3 id="ast-titulo">Árvore sintática abstrata (AST)</h3>
                     <p class="hint">A AST organiza os comandos e suas expressões; abra ou feche os nós para explorar sua estrutura.</p>
+                    <div class="feature-controls">
+                        <button type="button" id="modo-lista" aria-pressed="true">Lista</button>
+                        <button type="button" id="modo-diagrama" aria-pressed="false">Diagrama</button>
+                    </div>
                     <ul id="ast-tree" class="ast-tree"></ul>
+                    <div id="diagrama-area" hidden>
+                        <p id="diagrama-aviso" class="hint" role="status"></p>
+                        <div class="diagram-wrapper"><svg id="ast-diagram" role="group" aria-label="Diagrama da AST"></svg></div>
+                    </div>
+                </section>
+                <section id="trace-section" class="analysis-section" hidden>
+                    <h3>Rastro do parser</h3>
+                    <p class="hint">Eventos reais do parser; não é uma árvore de derivação completa.</p>
+                    <div class="feature-controls">
+                        <button type="button" id="trace-anterior">Anterior</button>
+                        <button type="button" id="trace-proximo">Próximo</button>
+                        <span id="trace-posicao" role="status"></span>
+                    </div>
+                    <p id="trace-evento"></p>
+                    <p id="trace-aviso" class="hint"></p>
+                </section>
+                <section id="tac-section" class="analysis-section" hidden>
+                    <h3>Código de três endereços (TAC)</h3>
+                    <p class="hint">Representação intermediária didática; o código não é executado.</p>
+                    <pre id="tac-output"></pre>
                 </section>
             </section>
         </section>
