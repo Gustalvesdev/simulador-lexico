@@ -1,6 +1,6 @@
 # Simulador Léxico e Sintático — Python e C
 
-Aplicação educacional que apresenta as primeiras fases de um compilador para um
+Aplicação educacional que apresenta as primeiras fases de um compilador para
 subconjuntos de Python e C. O scanner identifica tokens; o parser verifica sua
 organização e constrói uma árvore sintática abstrata (AST). A aplicação **não
 executa o código nem realiza análise semântica**.
@@ -195,12 +195,14 @@ No PowerShell, na raiz, usando Python com os requisitos do backend instalados:
 ```powershell
 python -m pip install -r backend\requirements.txt
 python -m unittest discover -s backend\tests -v
+python -m unittest -v test_compilador
 ```
 
 Com o ambiente virtual local, se já existir:
 
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover -s backend\tests -v
+.\.venv\Scripts\python.exe -m unittest -v test_compilador
 ```
 
 Para interface, com Docker Compose em execução e Node.js instalado:
